@@ -31,7 +31,9 @@ def check_back_navigation(adb, out, package):
                 return
 
     def foreground():
-        return package.encode() in adb("shell", "dumpsys", "activity", "activities").stdout.split(b"mResumedActivity:")[-1].split(b"\n")[0]
+        activity = adb("shell", "dumpsys", "activity", "activities").stdout
+        return any(package.encode() in line for line in activity.splitlines()
+                   if b"topResumedActivity" in line or b"mResumedActivity" in line)
 
     def system_back(mode):
         if mode == "button":
