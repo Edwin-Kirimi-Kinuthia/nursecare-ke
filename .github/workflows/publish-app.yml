@@ -145,6 +145,17 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Check Android 14 system back navigation
+        if: inputs.platform == 'android'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 2048M
+          disable-animations: true
+          script: python3 apps/mobile/scripts/check-android-startup.py "installers/CareBora-$RELEASE_VERSION-android.apk" --serial emulator-5554 --output startup-evidence/android-14
       - name: Check native Android startup and system back navigation
         if: inputs.platform == 'android'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
@@ -206,7 +217,7 @@ jobs:
           if [[ "$RELEASE_PLATFORM" == android ]]; then
             tag="mobile-v$RELEASE_VERSION"
             title="Care Bora Android $RELEASE_VERSION"
-            notes="Fix Android system back navigation: pharmacy → consultations → home → exit. Disables predictive back so system gestures reach the router. Requires installing this APK over the previous version; an in-app JavaScript update cannot change Android native configuration. Retains compressed packaging and all CPU architectures. Passed native startup and system-back button/gesture regression checks on Android 15 and 16."
+            notes="Fix Android system back navigation: pharmacy → consultations → home → exit. Disables predictive back so system gestures reach the router. Requires installing this APK over the previous version; an in-app JavaScript update cannot change Android native configuration. Retains compressed packaging and all CPU architectures. Passed native startup and system-back button/gesture regression checks on Android 14, 15 and 16."
           else
             tag="desktop-v$RELEASE_VERSION"
             title="Care Bora desktop $RELEASE_VERSION"
