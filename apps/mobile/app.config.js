@@ -1,10 +1,10 @@
 // Supply the existing EAS project ID in the build/update environment.
 module.exports = ({ config }) => {
-  // 1.0.5 and 1.0.6 use the same native modules; 1.0.6 only changes APK compression.
-  // Target an older compatible binary explicitly when exporting/publishing JS-only fixes.
+  // 1.0.7 changes Android's native back configuration. Never publish it to an
+  // older runtime: an OTA update cannot change the installed Android manifest.
   const otaVersion = process.env.CAREBORA_OTA_APP_VERSION;
-  if (otaVersion && !["1.0.5", config.version].includes(otaVersion)) {
-    throw new Error("CAREBORA_OTA_APP_VERSION must target a reviewed compatible release");
+  if (otaVersion && otaVersion !== config.version) {
+    throw new Error("This release requires the matching native app version");
   }
   const projectId = process.env.EAS_PROJECT_ID || config.extra?.eas?.projectId;
   return {

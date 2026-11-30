@@ -7,6 +7,7 @@ Only standard Python and the Android SDK's adb are required.
 
 import argparse
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 import time
@@ -61,6 +62,8 @@ def main():
             raise RuntimeError("CareBora exited after rendering the home screen")
         (out / "home.png").write_bytes(adb("exec-out", "screencap", "-p").stdout)
         print("PASS: release APK rendered the native home screen and stayed running")
+        checks = runpy.run_path(str(Path(__file__).with_name("check-android-back.py")))
+        checks["check_back_navigation"](adb, out, package)
     finally:
         # Retain diagnostics on failure as well as success. This is an emulator,
         # never a person's phone, and only contains the fresh test installation.
