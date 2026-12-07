@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("service shortcuts, navigation assistant and desktop back button", async ({ page, request }) => {
+test("service shortcuts, navigation assistant and browser history", async ({ page, request }) => {
   await page.goto("/");
   const services = page.locator("#services");
   await expect(services.locator("a.group")).toHaveCount(6);
@@ -14,7 +14,7 @@ test("service shortcuts, navigation assistant and desktop back button", async ({
   await page.getByRole("button", { name: "Close assistant", exact: true }).click();
   await services.locator('a.group[href="/sick-off-sheet-online-kenya"]').click();
   await expect(page).toHaveURL(/\/sick-off-sheet-online-kenya$/, { timeout: 15000 });
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.goBack();
   await expect(page).toHaveURL(/\/$/);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

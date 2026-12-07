@@ -49,14 +49,17 @@ test.describe("Public pharmacy discovery", () => {
   });
 });
 
-test("service entry pages show one back button and real photos; installers are native download links", async ({ page }) => {
+test("service entry pages use browser history and show real photos; installers are native download links", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#services a img")).toHaveCount(6);
   await page.locator("#services").getByRole("link", { name: /Laboratory tests/ }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Find a laboratory in Kenya");
-  await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("button", { name: "Back", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+  await page.goto("/pharmacy");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pharmacy");
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
   await page.goto("/download");
   const installer = page.getByRole("link", { name: /Download apk/ });
   await expect(installer).toHaveAttribute("href", /https:\/\/github.com\/.*\.apk/);
