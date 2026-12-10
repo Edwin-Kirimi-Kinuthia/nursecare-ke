@@ -46,7 +46,10 @@ function careLinksFor(user: PublicUser | null): NavLink[] {
   ];
   if ((PROVIDER_ROLES.includes(user.role) || user.role === "vendor")) links.push({ href: "/earnings", label: "Earnings & withdrawals", Icon: Building2 });
   // Role still decides the extra powers an account has.
-  if (process.env.NEXT_PUBLIC_CDSS_ENABLED === "1" && ["doctor", "nurse", "pharmacy"].includes(user.role)) links.push({ href: "/decision-support", label: "Decision support (in development)", Icon: Stethoscope, tone: "violet" });
+  if (process.env.NEXT_PUBLIC_CDSS_ENABLED === "1") {
+    links.push({ href: "/ask-a-clinician", label: "Ask a clinician (beta)", Icon: MessageSquare, tone: "violet" });
+    links.push({ href: "/decision-support", label: "Decision support (beta)", Icon: Stethoscope, tone: "violet" });
+  }
   if (user.role === "vendor") links.push({ href: "/vendor", label: "Vendor dashboard", Icon: Building2 });
   if (user.role === "admin") links.push({ href: "/admin", label: "Admin dashboard", Icon: LayoutDashboard });
   return links;
