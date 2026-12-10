@@ -1,5 +1,14 @@
 import type { NextConfig } from "next";
 
+// The decision-support page shows the CDSS's assessment chat in a frame (EK, 9 Dec 2026).
+const CDSS_ORIGIN = (() => {
+  try {
+    return new URL(process.env.CDSS_URL ?? "https://cdss.carebora.co.ke").origin;
+  } catch {
+    return "https://cdss.carebora.co.ke";
+  }
+})();
+
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // 'unsafe-eval' required by Next.js dev
@@ -10,6 +19,7 @@ const CSP = [
   "connect-src 'self' wss: https:",  // wss: for LiveKit signaling + TURN
   "media-src 'self' blob:",           // blob: for LiveKit tracks
   "worker-src 'self' blob:",          // blob: for LiveKit web workers
+  `frame-src 'self' ${CDSS_ORIGIN}`,
   "frame-ancestors 'none'",
 ].join("; ");
 
