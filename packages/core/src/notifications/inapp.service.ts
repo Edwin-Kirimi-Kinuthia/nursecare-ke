@@ -62,6 +62,27 @@ export const inAppNotifications = backgrounded({
     } catch { console.error("[notifications] Could not notify pharmacy team"); }
   },
 
+  async pharmacyOrderMessage(input: { vendorOrderId: string; patientId: string; orgId: string; asClient: boolean }) {
+    const { vendorOrderId, patientId, orgId, asClient } = input;
+    try {
+      const recipients = asClient ? await db.user.findMany({
+        where: {
+          id: { not: patientId }, isActive: true, deletedAt: null,
+          OR: [
+            { role: "admin" },
+            { orgMemberships: { some: { orgId, isActive: true, organization: { type: "pharmacy", status: "approved" } } } },
+          ],
+        },
+        select: { id: true },
+      }) : [{ id: patientId }];
+      await Promise.all(recipients.map(({ id }) => inAppNotifications.create(id, {
+        type: "pharmacy_order_message", title: "New order message",
+        body: asClient ? "A client sent a message about a pharmacy order." : "You have a message about your pharmacy order.",
+        link: `/orders/messages/${vendorOrderId}`,
+      })));
+    } catch { console.error("[notifications] Could not notify order participants"); }
+  },
+
   async list(userId: string, limit = 30) {
     const [notifications, unreadCount] = await Promise.all([
       db.notification.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: limit }),

@@ -54,6 +54,7 @@ export { drugService } from "./pharmacy/drug.service";
 export { listingService } from "./pharmacy/listing.service";
 export { storefrontService } from "./pharmacy/storefront.service";
 export { orderService } from "./pharmacy/order.service";
+export { orderMessageService } from "./pharmacy/order-message.service";
 export { homeVisitService } from "./homevisit/homevisit.service";
 export { adminService } from "./admin/admin.service";
 export { notificationService } from "./notifications/notification.service";

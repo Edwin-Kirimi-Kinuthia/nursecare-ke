@@ -2,9 +2,10 @@
 import OrderProgress from "@/components/OrderProgress";
 
 import Link from "next/link";
-import OrderPagination from "@/components/OrderPagination";
+import OrderPagination, { OrderStatusFilter, useOrderStatusFilter } from "@/components/OrderPagination";
 import { useDashboardTab } from "@/components/dashboard/useDashboardTab";
 import OrderItems from "@/components/OrderItems";
+import { OrderClientDetails, OrderMessageLink } from "@/components/OrderClientDetails";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -20,7 +21,7 @@ import type {
 } from "@carebora/api-client";
 import type { AdminCreateDrugInput, TillVerificationItem, AdminCreateProviderInput, AdminPatchUserInput, LaunchResetPreview } from "@carebora/shared";
 import {
-  LAUNCH_RESET_CONFIRM_PHRASE, nameInitial,
+  LAUNCH_RESET_CONFIRM_PHRASE, nameInitial, orderStatusLabel,
   SUPPORT_CATEGORY_LABELS, SUPPORT_DOCUMENT_LABELS, SUPPORT_STATUS_LABELS,
   type SupportStatus,
 } from "@carebora/shared";
@@ -56,7 +57,7 @@ function DashboardContent() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) { router.push("/login"); return; }
+    if (!user) { router.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`); return; }
     if (user.role !== "admin") { router.push("/"); return; }
   }, [user, authLoading, router]);
 
@@ -1366,8 +1367,10 @@ const ORDER_STATUS_CLS: Record<string, string> = {
 };
 
 function OrdersTab() {
+  const { user } = useAuth();
   const [page,setPage] = useState(0);
-  const fetcher = useCallback(() => api.adminListOrders({ limit: 50, offset: page*50 }), [page]);
+  const status = useOrderStatusFilter();
+  const fetcher = useCallback(() => api.adminListOrders({ limit: 50, offset: page*50, ...(status && { status }) }), [page, status]);
   const { data, loading, error, reload } = useSection(fetcher, true);
   const orders = data?.orders ?? [];
   useEffect(() => { const timer = setInterval(() => void reload(), 15_000); return () => clearInterval(timer); }, [reload]);
@@ -1376,41 +1379,43 @@ function OrdersTab() {
     <>
     {error && data && <p role="alert" className="mb-3 text-sm text-rose-700">Could not refresh orders. Showing the last loaded orders. {error}</p>}
     <OrderPagination page={page} total={data?.total ?? 0} onChange={setPage} />
+    <OrderStatusFilter onChange={() => setPage(0)} />
     <button onClick={() => void reload()} className="mb-3 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold">Refresh orders</button>
-    <SectionShell loading={loading && !data} error={data ? null : error} onRetry={reload} empty={orders.length === 0} emptyText="No orders yet.">
+    <SectionShell loading={loading && !data} error={data ? null : error} onRetry={reload} empty={orders.length === 0} emptyText={status ? "No orders with this status." : "No orders yet."}>
       <p className="mb-3 text-sm text-slate-600">Manage Care Bora pharmacy orders and oversee orders across all partner vendors. Open an order to update each vendor’s shipment and request a review after delivery.</p>
 
       <div className="space-y-3">
         {orders.map((o: Order) => {
           const itemCount = o.vendorOrders.reduce((n, vo) => n + vo.items.reduce((m, i) => m + i.qty, 0), 0);
           return (
-            <article key={o.id} aria-label={`Pharmacy order ${o.id.slice(0, 8).toUpperCase()}`} ><Link href={`/orders/${o.id}`} target="_blank" rel="noopener noreferrer" className="block rounded-2xl border border-slate-200 bg-white p-5 hover:border-teal-500">
+            <article key={o.id} aria-label={`Pharmacy order ${o.id.slice(0, 8).toUpperCase()}`} className="relative rounded-2xl border border-slate-200 bg-white p-5 hover:border-teal-500 [overflow-wrap:anywhere]">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <span className="font-semibold text-teal-800 underline">Order #{o.id.slice(0, 8).toUpperCase()} ↗</span>
-                  <div className="mt-0.5 text-xs text-slate-400">{o.patient.fullName} · {when(o.createdAt)}</div>
-                  <div className="mt-1 text-sm text-slate-600">{itemCount} item(s) across {o.vendorOrders.length} vendor(s) · <span className="font-semibold text-slate-800">{kes(o.totalKes)}</span></div>
-                  <div className="mt-0.5 text-xs text-slate-400">{o.deliveryAddress}</div>
-                  <p className="mt-1 text-sm text-slate-600">Contact: {o.phoneNumber}</p>
-                  {o.deliveryNotes && <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">Delivery notes: {o.deliveryNotes}</p>}
+                  <Link href={`/orders/${o.id}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-teal-800 underline after:absolute after:inset-0">Order #{o.id.slice(0, 8).toUpperCase()} ↗</Link>
+                  <div className="mt-0.5 text-xs text-slate-500">{when(o.createdAt)}</div>
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${o.payment?.status === "completed" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
                   {o.payment?.status ?? "unpaid"}
                 </span>
               </div>
+              <OrderClientDetails order={o} />
+              <div className="text-sm text-slate-600">{itemCount} item(s) across {o.vendorOrders.length} vendor(s) · <span className="font-semibold text-slate-800">{kes(o.totalKes)}</span></div>
+              <div className="mt-1 text-sm text-slate-600">{o.deliveryAddress}</div>
+              {o.deliveryNotes && <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">Delivery notes: {o.deliveryNotes}</p>}
               <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">
                 {o.vendorOrders.map((vo) => (
                   <div key={vo.id} className="py-2">
                     <div className="flex items-center justify-between gap-3 text-sm">
                     <span className="text-slate-600">{vo.organization.name} · {vo.items.reduce((n, i) => n + i.qty, 0)} item(s)</span>
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${ORDER_STATUS_CLS[vo.status] ?? "bg-slate-100 text-slate-600"}`}>{vo.status.replace("_", " ")}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ORDER_STATUS_CLS[vo.status] ?? "bg-slate-100 text-slate-600"}`}>{orderStatusLabel(vo.status)}</span>
                     </div>
+                    <OrderMessageLink vendorOrderId={vo.id} asClient={user?.id === o.patient.id} />
                     <OrderProgress order={vo} />
                     <OrderItems items={vo.items} />
                   </div>
                 ))}
               </div>
-            </Link></article>
+            </article>
           );
         })}
       </div>

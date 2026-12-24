@@ -28,6 +28,19 @@ const ORDER_INCLUDE = {
   vendorOrders: { include: VENDOR_ORDER_INCLUDE },
 } as const;
 
+const ADMIN_ORDER_INCLUDE = {
+  ...ORDER_INCLUDE,
+  patient: { select: { ...ORDER_INCLUDE.patient.select, email: true } },
+} as const;
+
+const PHARMACY_FULFILMENT_INCLUDE = {
+  ...VENDOR_ORDER_INCLUDE,
+  order: { select: {
+    id: true, deliveryAddress: true, deliveryNotes: true, phoneNumber: true,
+    patient: { select: { fullName: true, phone: true } },
+  } },
+} as const;
+
 /** Present cached photo links rather than embedding uploads in every order refresh. */
 function presentVendorOrder<T extends { items: { listing: { drug: { id: string; imageUrl: string | null; updatedAt: Date } } }[] }>(order: T): T {
   for (const item of order.items) item.listing.drug.imageUrl = publicDrugImages({ ...item.listing.drug, images: [] }).imageUrl;
@@ -264,22 +277,24 @@ export const orderService = {
   },
 
   /** Platform-wide order oversight (every patient's checkouts, any vendor). */
-  async adminList(query: OrdersQuery) {
+  async adminList(query: VendorOrdersQuery) {
+    const where = query.status ? { vendorOrders: { some: { status: query.status } } } : {};
     const [orders, total] = await Promise.all([
       db.order.findMany({
-        include: ORDER_INCLUDE,
+        where,
+        include: ADMIN_ORDER_INCLUDE,
         omit: { prescriptionImageUrl: true },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: query.offset,
         take: query.limit,
       }),
-      db.order.count(),
+      db.order.count({ where }),
     ]);
     return { orders: await attachPayments(orders.map(presentOrder)), total, limit: query.limit, offset: query.offset };
   },
 
   async getById(orderId: string, userId: string, role: UserRole) {
-    const order = await db.order.findUnique({ where: { id: orderId }, include: ORDER_INCLUDE, omit: { prescriptionImageUrl: true } });
+    const order = await db.order.findUnique({ where: { id: orderId }, include: role === "admin" ? ADMIN_ORDER_INCLUDE : ORDER_INCLUDE, omit: { prescriptionImageUrl: true } });
     if (!order) throw ApiError.notFound("Order not found");
     if (role !== "admin" && order.patientId !== userId) throw ApiError.forbidden();
     return attachPayment(presentOrder(order));
@@ -290,7 +305,7 @@ export const orderService = {
   async getForOrg(orgId: string, vendorOrderId: string) {
     const vendorOrder = await db.vendorOrder.findFirst({
       where: { id: vendorOrderId, orgId },
-      include: { ...VENDOR_ORDER_INCLUDE, order: { select: { id: true, deliveryAddress: true, deliveryNotes: true, phoneNumber: true, patient: { select: { fullName: true } } } } },
+      include: PHARMACY_FULFILMENT_INCLUDE,
     });
     if (!vendorOrder) throw ApiError.notFound("Order not found");
     const payment = await paymentService.getForSubject("order", vendorOrder.orderId);
@@ -302,10 +317,7 @@ export const orderService = {
     const [vendorOrders, total] = await Promise.all([
       db.vendorOrder.findMany({
         where,
-        include: {
-          ...VENDOR_ORDER_INCLUDE,
-          order: { select: { id: true, deliveryAddress: true, deliveryNotes: true, phoneNumber: true, patient: { select: { fullName: true } } } },
-        },
+        include: PHARMACY_FULFILMENT_INCLUDE,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: query.offset,
         take: query.limit,

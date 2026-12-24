@@ -14,6 +14,7 @@ import type {
   CreateAvailabilityInput,
   CreateHomeVisitInput,
   CreateOrderInput,
+  SendOrderMessageInput,
   CreatePrescriptionInput,
   CreateSlotInput,
   HomeVisitStkInput,
@@ -537,7 +538,13 @@ export class CareBoraClient {
   getOrder(orderId: string) {
     return this.request<Order>(`/orders/${orderId}`);
   }
-  adminListOrders(query?: Partial<OrdersQuery>) {
+  getOrderMessages(vendorOrderId: string, page = 0) {
+    return this.request<OrderConversation>(`/orders/messages/${vendorOrderId}?limit=30&offset=${page * 30}`);
+  }
+  sendOrderMessage(vendorOrderId: string, input: SendOrderMessageInput) {
+    return this.post<{ id: string }>(`/orders/messages/${vendorOrderId}`, input);
+  }
+  adminListOrders(query?: Partial<VendorOrdersQuery>) {
     const params = new URLSearchParams(query as Record<string, string>);
     return this.request<OrderListResult>(`/admin/orders?${params}`);
   }
@@ -1414,6 +1421,23 @@ export interface OrderItem {
   listing: { id: string; drug: { id: string; name: string; imageUrl: string | null; category: string } };
 }
 
+export interface OrderConversation {
+  orderId: string;
+  clientName: string;
+  pharmacyName: string;
+  asClient: boolean;
+  canSend: boolean;
+  hasOlder: boolean;
+  messages: { id: string; body: string; author: string; mine: boolean; createdAt: string }[];
+}
+
+export interface OrderClient {
+  fullName: string;
+  phone: string | null;
+  /** Visible to administrators only. */
+  email?: string;
+}
+
 export interface VendorOrder {
   id: string;
   orderId: string;
@@ -1430,8 +1454,8 @@ export interface VendorOrder {
   updatedAt: string;
   items: OrderItem[];
   organization: { id: string; name: string; type: string };
-  /** Present only on vendor-side listings (GET /vendor/orders), not nested Order fetches. */
-  order?: { id: string; deliveryAddress: string; deliveryNotes: string | null; phoneNumber: string; patient: { fullName: string }; payment: Pick<PaymentSummary, "status" | "paidAt"> | null };
+  /** Present on the vendor order list and detail endpoints. */
+  order?: { id: string; deliveryAddress: string; deliveryNotes: string | null; phoneNumber: string; patient: OrderClient; payment: Pick<PaymentSummary, "status" | "paidAt"> | null };
 }
 
 export interface VendorOrderListResult {
@@ -1452,7 +1476,7 @@ export interface Order {
   createdAt: string;
   updatedAt: string;
   vendorOrders: VendorOrder[];
-  patient: { id: string; fullName: string; phone: string | null };
+  patient: OrderClient & { id: string };
   prescription: { id: string; issuedAt: string } | null;
   payment: PaymentSummary | null;
 }

@@ -178,6 +178,7 @@ model User {
   patientPayments            Payment[]              @relation("PatientPayments")
   providerPayments           Payment[]              @relation("ProviderPayments")
   patientOrders              Order[]                @relation("PatientOrders")
+  sentOrderMessages          VendorOrderMessage[]
   patientHomeVisits          HomeVisit[]            @relation("PatientHomeVisits")
   patientReviews             Review[]               @relation("PatientReviews")
   notifications              Notification[]
@@ -775,10 +776,28 @@ model VendorOrder {
   organization Organization @relation(fields: [orgId], references: [id])
   items        OrderItem[]
   statusHistory VendorOrderStatusEvent[]
+  messages      VendorOrderMessage[]
 
   @@index([orderId])
   @@index([orgId, status])
   @@map("vendor_orders")
+}
+
+/// Each pharmacy has a separate conversation, even within a single checkout.
+model VendorOrderMessage {
+  id            String   @id @default(uuid()) @db.Uuid
+  vendorOrderId String   @map("vendor_order_id") @db.Uuid
+  senderId      String   @map("sender_id") @db.Uuid
+  fromAdmin     Boolean  @map("from_admin")
+  body          String   @db.VarChar(2000)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  vendorOrder VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Cascade)
+  sender      User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([vendorOrderId, createdAt, id])
+  @@index([senderId])
+  @@map("vendor_order_messages")
 }
 
 model VendorOrderStatusEvent {

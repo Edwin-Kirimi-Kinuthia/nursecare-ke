@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import OrderPagination from "@/components/OrderPagination";
+import OrderPagination, { OrderStatusFilter, useOrderStatusFilter } from "@/components/OrderPagination";
 import { useDashboardTab } from "@/components/dashboard/useDashboardTab";
 import OrderItems from "@/components/OrderItems";
+import { OrderClientDetails, OrderMessageLink } from "@/components/OrderClientDetails";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -50,7 +51,7 @@ function DashboardContent() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) { router.push("/login"); return; }
+    if (!user) { router.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`); return; }
     if (user.role !== "vendor") { router.push("/"); return; }
   }, [user, authLoading, router]);
 
@@ -517,22 +518,25 @@ const VENDOR_ORDER_STATUS_CLS: Record<string, string> = {
 
 function VendorOrdersTab() {
   const [page,setPage] = useState(0);
-  const fetcher = useCallback(() => api.listVendorOrders({ limit: 50, offset: page*50 }), [page]);
+  const status = useOrderStatusFilter();
+  const fetcher = useCallback(() => api.listVendorOrders({ limit: 50, offset: page*50, ...(status && { status }) }), [page, status]);
   const { data, loading, error, reload } = useSection(fetcher, true);
   const orders = data?.vendorOrders ?? [];
   useEffect(() => { const timer = setInterval(() => void reload(), 15_000); return () => clearInterval(timer); }, [reload]);
-  return <>{error && data && <p role="alert" className="mb-3 text-sm text-rose-700">Could not refresh orders. Showing the last loaded orders. {error}</p>}<OrderPagination page={page} total={data?.total ?? 0} onChange={setPage} /><button onClick={() => void reload()} className="button-secondary mb-3">Refresh orders</button>
-    <SectionShell loading={loading && !data} error={data ? null : error} onRetry={reload} empty={orders.length === 0} emptyText="No orders yet.">
+  return <>{error && data && <p role="alert" className="mb-3 text-sm text-rose-700">Could not refresh orders. Showing the last loaded orders. {error}</p>}<OrderPagination page={page} total={data?.total ?? 0} onChange={setPage} />
+    <OrderStatusFilter onChange={() => setPage(0)} />
+    <button onClick={() => void reload()} className="button-secondary mb-3">Refresh orders</button>
+    <SectionShell loading={loading && !data} error={data ? null : error} onRetry={reload} empty={orders.length === 0} emptyText={status ? "No orders with this status." : "No orders yet."}>
 
-    <div className="space-y-3">{orders.map(vo => <article key={vo.id} aria-label={`Pharmacy order ${vo.orderId.slice(0,8).toUpperCase()}`}>
-      <Link href={`/vendor/orders/${vo.id}`} target="_blank" rel="noopener noreferrer" className="block rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-teal-500 hover:shadow-md focus-visible:outline-2 focus-visible:outline-teal-600">
-        <div className="flex items-center justify-between gap-3"><h2 className="font-semibold text-teal-800">Order #{vo.orderId.slice(0,8).toUpperCase()} ↗</h2><span className={`rounded-full px-2.5 py-1 text-xs ${VENDOR_ORDER_STATUS_CLS[vo.status] ?? "bg-slate-100"}`}>{orderStatusLabel(vo.status)}</span></div>
+    <div className="space-y-3">{orders.map(vo => <article key={vo.id} aria-label={`Pharmacy order ${vo.orderId.slice(0,8).toUpperCase()}`} className="relative rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-teal-500 hover:shadow-md [overflow-wrap:anywhere]">
+        <div className="flex items-center justify-between gap-3"><h2 className="font-semibold text-teal-800"><Link href={`/vendor/orders/${vo.id}`} target="_blank" rel="noopener noreferrer" className="after:absolute after:inset-0">Order #{vo.orderId.slice(0,8).toUpperCase()} ↗</Link></h2><span className={`rounded-full px-2.5 py-1 text-xs ${VENDOR_ORDER_STATUS_CLS[vo.status] ?? "bg-slate-100"}`}>{orderStatusLabel(vo.status)}</span></div>
         <p className="mt-1 text-xs text-slate-500">{vo.organization.name} · Vendor reference #{vo.id.slice(0,8).toUpperCase()}</p>
-        <p className="mt-2 text-sm text-slate-600">{vo.order?.patient.fullName} · {when(vo.createdAt)}</p>
+        <p className="mt-1 text-xs text-slate-500">{when(vo.createdAt)}</p>
+        {vo.order && <OrderClientDetails order={vo.order} />}
+        <OrderMessageLink vendorOrderId={vo.id} />
         <p className="mt-1 text-sm">{vo.items.length} medicine(s) · {vo.items.reduce((total,item) => total+item.qty,0)} units · {kes(vo.subtotalKes)}</p><p className="mt-1 text-sm text-slate-500">{vo.order?.deliveryAddress}</p>
         <OrderItems items={vo.items} />
         <p className="mt-3 text-sm font-medium text-teal-700">View order and update delivery · Opens in a new tab</p>
-      </Link>
     </article>)}</div>
   </SectionShell></>;
 }

@@ -140,6 +140,9 @@ async function removeAccount(userId: string, authorization: DeletionAuthorizatio
     await tx.pushDevice.deleteMany({ where: { userId } });
     await tx.whatsAppPreference.deleteMany({ where: { userId } });
     await tx.whatsAppMessage.deleteMany({ where: { recipientUserId: userId } });
+    await tx.vendorOrderMessage.deleteMany({
+      where: { OR: [{ senderId: userId }, { vendorOrder: { order: { patientId: userId } } }] },
+    });
     await tx.orgMember.deleteMany({ where: { userId } });
     await tx.verificationDocument.deleteMany({ where: { userId } });
     await tx.recordAccessGrant.deleteMany({ where: { OR: [{ patientId: userId }, { granteeUserId: userId }] } });

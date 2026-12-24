@@ -169,11 +169,13 @@ test.describe("Multi-vendor cart split", () => {
       const card = page.getByRole("article", { name: `Pharmacy order ${reference.slice(0, 8).toUpperCase()}`, exact: true });
       await expect(card.getByText(`Order #${orderId.slice(0,8).toUpperCase()} ↗`, {exact:true})).toBeVisible();
       for (const name of names) await expect(card.getByText(name,{exact:true})).toBeVisible();
-      const detail = route === "/vendor" ? (await Promise.all([page.waitForEvent("popup"), card.getByRole("link").click()]))[0] : page;
+      await expect(card.getByText("E2E Marketplace Shopper", { exact: true })).toBeVisible();
+      await expect(card.getByRole("link", { name: "Message client" })).toHaveCount(names.length);
+      const detail = route === "/vendor" ? (await Promise.all([page.waitForEvent("popup"), card.getByRole("link", { name: /Order #/ }).click()]))[0] : page;
       const contents = route === "/vendor" ? detail.getByRole("article") : card;
       for (const name of names) await expect(contents.getByText(name, { exact: true })).toBeVisible();
       await expect(contents.getByText(/(?:Delivery notes|Notes): Ring the front door bell/)).toBeVisible();
-      await expect(contents.getByText("Contact: 0712345678", { exact: true })).toBeVisible();
+      await expect(contents.getByText("Checkout phone 0712345678", { exact: true })).toBeVisible();
       if (token !== vendorBToken) await expect(contents.getByText(/Quantity: 2.*120.*each/)).toBeVisible();
       await expect(page.getByRole("button", { name: "Refresh orders", exact: true })).toBeVisible();
       await expect(detail.getByRole("button", { name: "Mark processing", exact: true })).toHaveCount(0);
@@ -227,6 +229,35 @@ test.describe("Multi-vendor cart split", () => {
     });
     expect(res.status()).toBe(200);
     expect((await res.json()).data.status).toBe("processing");
+  });
+
+  test("order messages stay with the intended pharmacy, even for a shared checkout", async ({ request }) => {
+    const path = `/api/v1/orders/messages/${vendorOrderBId}`;
+    const vendor = { Authorization: `Bearer ${vendorBToken}` };
+    const other = { Authorization: `Bearer ${vendorAToken}` };
+    const client = { Authorization: `Bearer ${patientToken}` };
+    expect((await request.get(path)).status()).toBe(401);
+    expect((await request.get(path, { headers: other })).status()).toBe(404);
+    expect((await request.post(path, { headers: other, data: { body: "Wrong pharmacy" } })).status()).toBe(404);
+    for (const data of [{ body: "   " }, { body: "x".repeat(2001) }, { body: "Hello", senderId: orderId }]) {
+      expect((await request.post(path, { headers: vendor, data })).status()).toBe(422);
+    }
+    const body = "We are preparing your order. Can you confirm the delivery time?";
+    expect((await request.post(path, { headers: vendor, data: { body } })).status()).toBe(201);
+    const conversation = (await (await request.get(path, { headers: client })).json()).data;
+    expect(conversation).toMatchObject({ orderId, asClient: true, messages: [{ mine: false, body }] });
+    expect(conversation.messages[0]).not.toHaveProperty("senderId");
+    const sibling = await request.get(`/api/v1/orders/messages/${vendorOrderAId}`, { headers: client });
+    expect((await sibling.json()).data.messages).toEqual([]);
+    expect((await request.post(path, { headers: client, data: { body: "At four please." } })).status()).toBe(201);
+    const notifications = async (headers: typeof vendor) => {
+      const result = await request.get("/api/v1/notifications", { headers });
+      return (await result.json()).data.notifications.filter((n: { link: string }) => n.link === path.slice(7));
+    };
+    await expect.poll(() => notifications(client)).toHaveLength(1);
+    await expect.poll(() => notifications(vendor)).toHaveLength(1);
+    expect(JSON.stringify(await notifications(client))).not.toContain(body);
+    expect(await notifications(other)).toHaveLength(0);
   });
 
   test("the patient sees both vendor slices under the one order", async ({ request }) => {

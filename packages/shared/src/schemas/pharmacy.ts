@@ -156,3 +156,8 @@ export const vendorOrdersQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 export type VendorOrdersQuery = z.infer<typeof vendorOrdersQuerySchema>;
+
+export const sendOrderMessageSchema = z.object({
+  body: z.string().trim().min(1, "Write a message").max(2000),
+}).strict();
+export type SendOrderMessageInput = z.infer<typeof sendOrderMessageSchema>;
