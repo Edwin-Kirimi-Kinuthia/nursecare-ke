@@ -1,4 +1,5 @@
 import { useAuth } from "@/lib/auth";
+import { SignInPrompt } from "@/features/SignInPrompt";
 import { OrderStatusActions } from "@/features/OrderStatusActions";
 import { OrderClientDetails, OrderMessageButton } from "@/features/OrderClientDetails";
 import { ServiceReviewForm } from "@/features/ServiceReviewForm";
@@ -16,6 +17,12 @@ import { orderLabel, orderTone } from "@/features/orderStatus";
 
 export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  if (!user) return <Screen><SignInPrompt title="Sign in to view this order" hint="Your pharmacy order will appear here." /></Screen>;
+  return <OrderDetails key={`${user.id}:${id}`} id={id} />;
+}
+
+function OrderDetails({ id }: { id: string }) {
   const { user } = useAuth();
   const res = useAsync(() => api.getOrder(id), [id]);
   const reload = res.reload;

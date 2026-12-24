@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError } from "@carebora/shared";
+import { ApiError, isAccessError } from "@carebora/shared";
 
 /** Message safe to show a person for any thrown value. */
 export function errorMessage(err: unknown, fallback = "Something went wrong. Please try again."): string {
@@ -34,7 +34,10 @@ export function useAsync<T>(fn: () => Promise<T>, deps: readonly unknown[]) {
       const result = await fnRef.current();
       if (mine === seq.current) { setData(result); setError(null); }
     } catch (err) {
-      if (mine === seq.current) setError(errorMessage(err));
+      if (mine === seq.current) {
+        if (isAccessError(err)) setData(null);
+        setError(errorMessage(err));
+      }
     } finally {
       if (mine === seq.current) { setLoading(false); setRefreshing(false); }
     }

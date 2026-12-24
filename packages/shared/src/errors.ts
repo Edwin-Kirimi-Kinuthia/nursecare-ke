@@ -69,3 +69,8 @@ export class ApiError extends Error {
     return new ApiError(ErrorCode.SERVICE_UNAVAILABLE, message, details);
   }
 }
+
+/** A refresh can return 404 when a resource is hidden from the current user. */
+export function isAccessError(error: unknown): boolean {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+}

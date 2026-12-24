@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { api } from "@/lib/api";
-import { useAsync } from "@/lib/useAsync";
+import { useAuth } from "@/lib/auth";
+import { SignInPrompt } from "@/features/SignInPrompt";
+import { errorMessage, useAsync } from "@/lib/useAsync";
 import { timeAgo } from "@/lib/format";
 import { routeForLink } from "@/lib/push";
 import { Screen, Card } from "@/ui/Screen";
@@ -11,22 +14,40 @@ import { Banner, Empty, Loading } from "@/ui/parts";
 import { useTheme } from "@/ui/theme";
 
 export default function NotificationsScreen() {
+  const { user } = useAuth();
+  if (!user) return <Screen><SignInPrompt title="Sign in to view notifications" hint="Your updates will appear here." /></Screen>;
+  return <NotificationList key={user.id} />;
+}
+
+function NotificationList() {
   const t = useTheme();
   const list = useAsync(() => api.listNotifications(), []);
   const items = list.data?.notifications ?? [];
+  const [readError, setReadError] = useState("");
 
-  async function open(id: string, link: string | null, read: boolean) {
-    if (!read) { void api.markNotificationRead(id).catch(() => {}); }
+  async function markRead(id?: string) {
+    setReadError("");
+    try {
+      if (id) await api.markNotificationRead(id);
+      else await api.markAllNotificationsRead();
+      await list.reload();
+    } catch (err) {
+      setReadError(errorMessage(err, "Could not mark notifications as read."));
+    }
+  }
+
+  function open(id: string, link: string | null, read: boolean) {
     const to = routeForLink(link);
     if (to) router.push(to as never);
-    void list.reload();
+    if (!read) void markRead(id);
   }
 
   return (
     <Screen onRefresh={list.reload} refreshing={list.refreshing}>
       {list.error && <Banner tone="danger">{list.error}</Banner>}
+      {readError && <Banner tone="danger">{readError}</Banner>}
       {(list.data?.unreadCount ?? 0) > 0 && (
-        <Button title="Mark all as read" variant="secondary" size="sm" onPress={async () => { await api.markAllNotificationsRead(); await list.reload(); }} />
+        <Button title="Mark all as read" variant="secondary" size="sm" onPress={() => void markRead()} />
       )}
       {list.loading && !list.data ? <View style={{ height: 200 }}><Loading /></View>
         : items.length === 0 ? <Empty icon="notifications-outline" title="You're all caught up" hint="Updates about your appointments will appear here." />

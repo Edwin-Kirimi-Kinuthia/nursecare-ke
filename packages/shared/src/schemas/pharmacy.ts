@@ -148,6 +148,11 @@ export const ordersQuerySchema = z.object({
 });
 export type OrdersQuery = z.infer<typeof ordersQuerySchema>;
 
+export const orderMessagesQuerySchema = ordersQuerySchema.extend({
+  before: z.string().uuid().optional(),
+});
+export type OrderMessagesQuery = z.infer<typeof orderMessagesQuerySchema>;
+
 export const vendorOrdersQuerySchema = z.object({
   status: z
     .enum(["pending", "awaiting_verification", "paid", "processing", "dispatched", "in_delivery", "delivered", "cancelled", "refunded"])

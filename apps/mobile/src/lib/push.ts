@@ -26,7 +26,11 @@ const TOKEN_KEY = "carebora.pushToken";
 export function routeForLink(link: unknown): string | null {
   if (typeof link !== "string") return null;
   if (!link.startsWith("/") || link.startsWith("//")) return null;
-  const [path] = link.split(/[?#]/);
+  const [path, query] = link.split("#", 1)[0].split("?", 2);
+  if ((path === "/admin" || path === "/vendor") && new URLSearchParams(query).get("tab") === "orders") {
+    return `${path}?tab=orders`;
+  }
+  if (path === "/orders" || /^\/(?:vendor\/orders|orders(?:\/messages)?)\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(path)) return path;
   const consult = /^\/consultations\/([0-9a-f-]{36})$/i.exec(path);
   if (consult) return `/consultation/${consult[1]}`;
   const appointment = /^\/appointments\/([0-9a-f-]{36})$/i.exec(path);
@@ -36,7 +40,6 @@ export function routeForLink(link: unknown): string | null {
   if (path === "/vendor" || path.startsWith("/vendor/")) return "/vendor";
   if (path === "/contact" || path.startsWith("/contact/")) return "/support";
   if (path === "/home-visits" || /^\/home-visits\/[0-9a-f-]{36}$/i.test(path)) return path;
-  if (path === "/orders" || /^\/orders\/(?:messages\/)?[0-9a-f-]{36}$/i.test(path)) return path;
   if (["/records", "/labs"].includes(path)) return path;
   return null;
 }

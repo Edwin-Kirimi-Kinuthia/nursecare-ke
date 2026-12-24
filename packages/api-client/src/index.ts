@@ -538,8 +538,9 @@ export class CareBoraClient {
   getOrder(orderId: string) {
     return this.request<Order>(`/orders/${orderId}`);
   }
-  getOrderMessages(vendorOrderId: string, page = 0) {
-    return this.request<OrderConversation>(`/orders/messages/${vendorOrderId}?limit=30&offset=${page * 30}`);
+  getOrderMessages(vendorOrderId: string, before?: string) {
+    const query = before ? `&before=${encodeURIComponent(before)}` : "";
+    return this.request<OrderConversation>(`/orders/messages/${vendorOrderId}?limit=30${query}`);
   }
   sendOrderMessage(vendorOrderId: string, input: SendOrderMessageInput) {
     return this.post<{ id: string }>(`/orders/messages/${vendorOrderId}`, input);
@@ -1455,7 +1456,7 @@ export interface VendorOrder {
   items: OrderItem[];
   organization: { id: string; name: string; type: string };
   /** Present on the vendor order list and detail endpoints. */
-  order?: { id: string; deliveryAddress: string; deliveryNotes: string | null; phoneNumber: string; patient: OrderClient; payment: Pick<PaymentSummary, "status" | "paidAt"> | null };
+  order?: { id: string; asClient: boolean; deliveryAddress: string; deliveryNotes: string | null; phoneNumber: string; patient: OrderClient; payment: Pick<PaymentSummary, "status" | "paidAt"> | null };
 }
 
 export interface VendorOrderListResult {

@@ -60,7 +60,7 @@ export default function AdminDashboard() {
       {tab === "verifications" && <Verifications />}
       {tab === "organizations" && <Organizations />}
       {tab === "pharmacy" && <PharmacyAdmin />}
-      {tab === "orders" && <Orders />}
+      {tab === "orders" && <Orders key={user.id} />}
       {tab === "home-visits" && <HomeVisits />}
       {tab === "support" && <SupportAdmin />}
       {tab === "pay-verify" && <PayVerify />}

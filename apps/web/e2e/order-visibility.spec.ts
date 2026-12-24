@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
 import { db } from "@carebora/db";
-import { signAccessToken } from "@carebora/core";
+import { inAppNotifications, signAccessToken } from "@carebora/core";
 
 let patientId:string, vendorId:string, adminId:string, orgId:string, drugId:string;
 let patientToken:string,vendorToken:string,adminToken:string;
@@ -74,6 +74,7 @@ test("slow, failed and stale refreshes cannot hide the latest visible orders",as
     const mode=phase;
     if(mode==="hold") {started();await gate;await route.fulfill({json:oldBody,headers:{"x-stale-test":"1"}});}
     else if(mode==="fail") await route.fulfill({status:503,json:{error:{code:"SERVICE_UNAVAILABLE",message:"Test refresh failure"}}});
+    else if(mode==="denied") await route.fulfill({status:403,json:{error:{code:"FORBIDDEN",message:"Access revoked"}}});
     else await route.fulfill({json:mode==="fresh"?freshBody:oldBody});
   });
   await page.context().addCookies([{name:"cb_access",value:adminToken,url:test.info().project.use.baseURL!}]);
@@ -84,6 +85,14 @@ test("slow, failed and stale refreshes cannot hide the latest visible orders",as
     phase="fresh";await page.getByRole("button",{name:"Refresh orders",exact:true}).click();await expect(latest).toBeVisible();
     const response=page.waitForResponse(r=>r.headers()["x-stale-test"]==="1");release();await(await response).finished();await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));await expect(latest).toBeVisible();
     phase="fail";await page.getByRole("button",{name:"Refresh orders",exact:true}).click();await expect(page.getByRole("alert").filter({hasText:"Could not refresh orders"})).toBeVisible();await expect(latest).toBeVisible();
+    phase="denied";
+    await page.getByRole("button",{name:"Refresh orders",exact:true}).click();
+    await expect(page.getByText("Access revoked")).toBeVisible();
+    await expect(latest).toHaveCount(0);
+    await expect(old).toHaveCount(0);
+    phase="fresh";
+    await page.getByRole("button",{name:"Retry",exact:true}).click();
+    await expect(latest).toBeVisible();
   } finally {release();}
 });
 
@@ -99,6 +108,77 @@ test("admin personal purchases distinguish customer sales without changing order
   await expect(page).toHaveURL(/admin\?tab=orders/);
   await expect(page.getByRole("article",{name:`Pharmacy order ${source.id.slice(0,8).toUpperCase()}`,exact:true})).toBeVisible();
   expect((await db.order.findUniqueOrThrow({where:{id:source.id}})).patientId).toBe(patientId);
+});
+
+test("staff purchasing from their own pharmacy message the pharmacy as a client", async ({ page, request }) => {
+  const id = orderIds[0];
+  const shipment = await db.vendorOrder.findFirstOrThrow({ where: { orderId: id } });
+  await db.order.update({ where: { id }, data: { patientId: vendorId } });
+  try {
+    await page.context().addCookies([{ name: "cb_access", value: vendorToken, url: test.info().project.use.baseURL! }]);
+    await page.goto("/vendor?tab=orders");
+    const card = page.getByRole("article", { name: `Pharmacy order ${id.slice(0, 8).toUpperCase()}` });
+    await expect(card.getByRole("link", { name: "Message pharmacy" })).toBeVisible();
+    await page.goto(`/vendor/orders/${shipment.id}`);
+    await page.getByRole("link", { name: "Message pharmacy" }).click();
+    await expect(page.getByRole("heading", { name: "Visibility pharmacy" })).toBeVisible();
+    const detail = await request.get(`/api/v1/vendor/orders/${shipment.id}`, { headers: headers(vendorToken) });
+    const { order } = (await detail.json()).data;
+    expect(order.asClient).toBe(true);
+    expect(order).not.toHaveProperty("patientId");
+  } finally {
+    await db.order.update({ where: { id }, data: { patientId } });
+  }
+});
+
+test("a message links to the right pharmacy even when staff joined another business first", async ({ page, request }) => {
+  const shipment = await db.vendorOrder.findFirstOrThrow({ where: { orderId: orderIds[0] } });
+  const first = await db.organization.create({ data: {
+    type: "pharmacy", name: "Other pharmacy", slug: randomUUID(), status: "approved",
+    members: { create: { userId: vendorId, createdAt: new Date("2019-01-01") } },
+  } });
+  try {
+    await inAppNotifications.pharmacyOrderRequested(shipment);
+    const alert = await db.notification.findFirstOrThrow({ where: { userId: vendorId, type: "pharmacy_order_requested" } });
+    expect(alert.link).toBe(`/vendor/orders/${shipment.id}`);
+    await page.context().addCookies([{ name: "cb_access", value: vendorToken, url: test.info().project.use.baseURL! }]);
+    await page.goto(`/orders/messages/${shipment.id}`);
+    await page.getByRole("link", { name: /^Order #/ }).click();
+    await expect(page.getByRole("region", { name: "Client details" })).toContainText("Visibility client");
+    await db.orgMember.updateMany({ where: { orgId, userId: vendorId }, data: { isActive: false } });
+    const denied = await request.get(`/api/v1/vendor/orders/${shipment.id}`, { headers: headers(vendorToken) });
+    expect(denied.status()).toBe(404);
+  } finally {
+    await db.orgMember.updateMany({ where: { orgId, userId: vendorId }, data: { isActive: true } });
+    await db.organization.delete({ where: { id: first.id } });
+  }
+});
+
+test("older messages stay in the right conversation and page when a new reply arrives", async ({ page, request }) => {
+  const shipment = await db.vendorOrder.findFirstOrThrow({ where: { orderId: orderIds[1] } });
+  const other = await db.vendorOrder.findFirstOrThrow({ where: { orderId: orderIds[0] } });
+  const path = `/orders/messages/${shipment.id}`;
+  const message = { vendorOrderId: shipment.id, senderId: patientId, fromAdmin: false };
+  // Force a tie on the page boundary to exercise the secondary sort by ID.
+  const ids = Array.from({ length: 32 }, () => randomUUID()).sort();
+  await db.vendorOrderMessage.createMany({ data: ids.map((id, i) => ({
+    ...message, id, body: `Original message ${i}`, createdAt: new Date("2025-01-01T00:00:00Z"),
+  })) });
+  await page.context().addCookies([{ name: "cb_access", value: vendorToken, url: test.info().project.use.baseURL! }]);
+  await page.goto(path);
+  const log = page.getByRole("log");
+  await expect(log.getByText("Original message 2", { exact: true })).toBeVisible();
+  await db.vendorOrderMessage.create({ data: { ...message, body: "Just arrived" } });
+  await page.getByRole("button", { name: "Older messages" }).click();
+  await expect(log.getByText("Original message 0", { exact: true })).toBeVisible();
+  await expect(log.getByText("Original message 1", { exact: true })).toBeVisible();
+  await expect(log.getByText("Original message 2", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Newer messages" }).click();
+  await expect(log).toContainText("Just arrived");
+  const wrongThread = await request.get(`/api/v1/orders/messages/${other.id}?before=${ids[2]}`, { headers: headers(vendorToken) });
+  expect(wrongThread.status()).toBe(400);
+  const legacy = await request.get(`/api/v1${path}?offset=30&limit=30`, { headers: headers(patientToken) });
+  expect((await legacy.json()).data.messages.map((m: { id: string }) => m.id)).toEqual(ids.slice(0, 3));
 });
 
 test("the client on an existing preparing order can receive and answer staff messages", async ({ page, request }) => {
@@ -149,9 +229,16 @@ test("the client on an existing preparing order can receive and answer staff mes
   await expect(page.getByRole("log")).toContainText("Yes, the front desk.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const vendor = await request.get(`/api/v1/vendor/orders/${shipment.id}`, { headers: headers(vendorToken) });
-  expect((await vendor.json()).data.order.patient).toEqual({ fullName: patient.fullName, phone });
+  const { order } = (await vendor.json()).data;
+  expect(order.patient).toEqual({ fullName: patient.fullName, phone });
+  expect(order).not.toHaveProperty("patientId");
+  expect(order.asClient).toBe(false);
   expect((await db.vendorOrder.findUniqueOrThrow({ where: { id: shipment.id } })).status).toBe("processing");
   await db.orgMember.updateMany({ where: { orgId, userId: vendorId }, data: { isActive: false } });
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Cannot send after removal");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByRole("log")).toHaveCount(0);
+  await expect(page.getByText("Order conversation not found")).toBeVisible();
   expect((await request.get(`/api/v1${path}`, { headers: headers(vendorToken) })).status()).toBe(404);
   await db.user.update({ where: { id: patientId }, data: { isActive: false } });
   const blocked = await request.post(`/api/v1${path}`, { headers: headers(adminToken), data: { body: "Hello" } });

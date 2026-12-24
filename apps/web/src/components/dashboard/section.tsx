@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
+import { isAccessError } from "@carebora/shared";
 
 /** Fetches a section's data on mount; exposes loading / error / data + reload.
  *  Each section is independent, so one failing endpoint never blanks the others. */
@@ -20,7 +21,10 @@ export function useSection<T>(fetcher: () => Promise<T>, preserveOnRefresh = fal
       const result = await fetcher();
       if (request === sequence.current) { current.current = result; setData(result); }
     } catch (e) {
-      if (request === sequence.current) setError(e instanceof Error ? e.message : "Failed to load");
+      if (request === sequence.current) {
+        if (isAccessError(e)) { current.current = null; setData(null); }
+        setError(e instanceof Error ? e.message : "Failed to load");
+      }
     } finally { if (request === sequence.current) setLoading(false); }
   }, [fetcher, preserveOnRefresh]);
   useEffect(() => {

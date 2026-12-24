@@ -21,7 +21,7 @@ export default function VendorOrderPage() {
       <SectionShell loading={loading && !order} error={error} onRetry={reload}>{order && <article className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5">
         <div><h2 className="text-xl font-semibold">Order #{order.orderId.slice(0,8).toUpperCase()}</h2><p className="text-sm text-slate-500">{order.organization.name} · Vendor reference #{order.id.slice(0,8).toUpperCase()}</p><p className="text-sm text-slate-500">{when(order.createdAt)}</p></div>
         {order.order && <OrderClientDetails order={order.order} />}
-        <OrderMessageLink vendorOrderId={order.id} />
+        <OrderMessageLink vendorOrderId={order.id} asClient={order.order?.asClient} />
         <section aria-label="Delivery details"><h3 className="font-semibold">Delivery details</h3><p>{order.order?.deliveryAddress}</p>{order.order?.deliveryNotes && <p className="whitespace-pre-wrap">Notes: {order.order.deliveryNotes}</p>}</section>
         <OrderItems items={order.items} /><p className="font-semibold">Total: {kes(order.subtotalKes)}</p><p>Payment: {order.order?.payment?.status.replaceAll("_"," ") ?? "unpaid"}</p>
         <OrderProgress order={order} /><section aria-label="Update delivery"><h3 className="font-semibold">Update delivery</h3><p className="mt-1 text-sm text-slate-500">Move through preparation, dispatch and delivery. Confirm receipt before marking delivered.</p><OrderStatusActions key={order.status} order={order} dropdown onUpdated={reload} /></section>

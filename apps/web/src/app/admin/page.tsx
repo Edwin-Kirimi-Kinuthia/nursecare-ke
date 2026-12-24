@@ -143,7 +143,7 @@ function DashboardContent() {
           {tab === "verifications" && <VerificationsTab />}
           {tab === "organizations" && <OrganizationsTab />}
           {tab === "pharmacy" && <PharmacyTab />}
-          {tab === "orders" && <OrdersTab />}
+          {tab === "orders" && <OrdersTab key={user.id} />}
           {tab === "home-visits" && <HomeVisitsTab />}
           {tab === "pay-verify" && <PayVerifyTab />}
           {tab === "support" && <SupportTab />}

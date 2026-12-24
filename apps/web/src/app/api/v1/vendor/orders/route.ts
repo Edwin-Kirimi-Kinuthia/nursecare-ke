@@ -7,6 +7,6 @@ import { orderService } from "@carebora/core";
 export const GET = route(async (req) => {
   const auth = await requireOrgMember(req, { orgType: "pharmacy" });
   const query = vendorOrdersQuerySchema.parse(Object.fromEntries(new URL(req.url).searchParams));
-  const result = await orderService.listForOrg(auth.orgId, query);
+  const result = await orderService.listForOrg(auth.orgId, query, auth.sub);
   return jsonOk(result);
 });

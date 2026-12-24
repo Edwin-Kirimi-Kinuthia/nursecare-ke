@@ -125,7 +125,7 @@ function DashboardContent() {
                 {tab === "branches" && <BranchesTab branches={org.branches} onChanged={reload} />}
                 {tab === "team" && <TeamTab members={org.members} onChanged={reload} />}
                 {tab === "catalogue" && org.type === "pharmacy" && <CatalogueTab />}
-                {tab === "orders" && org.type === "pharmacy" && <VendorOrdersTab />}
+                {tab === "orders" && org.type === "pharmacy" && <VendorOrdersTab key={user.id} />}
                 {tab === "dispatch" && org.type === "ambulance" && <DispatchTab />}
                 {tab === "fleet" && org.type === "ambulance" && <FleetTab />}
                 {tab === "labtests" && org.type === "lab" && <LabTestsTab />}
@@ -533,7 +533,7 @@ function VendorOrdersTab() {
         <p className="mt-1 text-xs text-slate-500">{vo.organization.name} · Vendor reference #{vo.id.slice(0,8).toUpperCase()}</p>
         <p className="mt-1 text-xs text-slate-500">{when(vo.createdAt)}</p>
         {vo.order && <OrderClientDetails order={vo.order} />}
-        <OrderMessageLink vendorOrderId={vo.id} />
+        <OrderMessageLink vendorOrderId={vo.id} asClient={vo.order?.asClient} />
         <p className="mt-1 text-sm">{vo.items.length} medicine(s) · {vo.items.reduce((total,item) => total+item.qty,0)} units · {kes(vo.subtotalKes)}</p><p className="mt-1 text-sm text-slate-500">{vo.order?.deliveryAddress}</p>
         <OrderItems items={vo.items} />
         <p className="mt-3 text-sm font-medium text-teal-700">View order and update delivery · Opens in a new tab</p>

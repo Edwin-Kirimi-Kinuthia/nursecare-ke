@@ -48,16 +48,20 @@ export const inAppNotifications = backgrounded({
   },
 
   /** Let each pharmacy's active team know a new order is in their queue. */
-  async pharmacyOrderRequested(orgId: string, reference: string) {
+  async pharmacyOrderRequested({ orgId, orderId, id }: { orgId: string; orderId: string; id: string }) {
     try {
       const members = await db.orgMember.findMany({
         where: { orgId, isActive: true, user: { role: "vendor", isActive: true, deletedAt: null } },
-        select: { userId: true },
+        select: { userId: true, user: { select: {
+          _count: { select: { orgMemberships: { where: { isActive: true } } } },
+        } } },
       });
-      await Promise.all(members.map(({ userId }) => inAppNotifications.create(userId, {
+      await Promise.all(members.map(({ userId, user }) => inAppNotifications.create(userId, {
         type: "pharmacy_order_requested", title: "New pharmacy order",
-        body: "A customer placed an order with your pharmacy. Open Orders in your vendor portal to review it.",
-        link: "/vendor?tab=orders", eventKey: `pharmacy:${orgId}:${reference}`,
+        body: "A customer placed an order with your pharmacy. Open it to review the details.",
+        // The default dashboard can belong to a different business.
+        link: user._count.orgMemberships > 1 ? `/vendor/orders/${id}` : "/vendor?tab=orders",
+        eventKey: `pharmacy:${orgId}:${orderId}`,
       })));
     } catch { console.error("[notifications] Could not notify pharmacy team"); }
   },

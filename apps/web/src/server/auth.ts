@@ -114,7 +114,7 @@ type OrgType = "pharmacy" | "ambulance" | "lab" | "clinic";
 
 /**
  * Require the caller to be an active member of an Organization. Resolves the org
- * from `opts.orgId` when given, else the caller's first active membership (the
+ * from `opts.orgId` or `opts.vendorOrderId`, else the caller's first active membership (the
  * common case for single-org vendor users). Every `/api/v1/vendor/*` route starts
  * with this, matching the `requireAuth(req, roles?)` convention used elsewhere.
  *
@@ -132,10 +132,10 @@ type OrgType = "pharmacy" | "ambulance" | "lab" | "clinic";
  */
 export async function requireOrgMember(
   req: Request,
-  opts?: { orgId?: string; roles?: Array<"owner" | "manager" | "staff">; orgType?: OrgType | OrgType[] },
+  opts?: { orgId?: string; vendorOrderId?: string; roles?: Array<"owner" | "manager" | "staff">; orgType?: OrgType | OrgType[] },
 ): Promise<AccessClaims & { orgId: string; orgRole: "owner" | "manager" | "staff"; orgType: OrgType }> {
   const auth = await requireAuth(req);
-  const { orgId, role, orgType, orgStatus } = await resolveMembership(auth.sub, opts?.orgId);
+  const { orgId, role, orgType, orgStatus } = await resolveMembership(auth.sub, opts?.orgId, opts?.vendorOrderId);
   if (orgStatus === "suspended" || orgStatus === "rejected") {
     throw ApiError.forbidden("Your organization's access has been suspended. Contact support.");
   }

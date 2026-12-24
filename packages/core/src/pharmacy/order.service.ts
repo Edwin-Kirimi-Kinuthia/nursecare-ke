@@ -13,7 +13,7 @@ import {
   type PatchVendorOrderInput,
   type UserRole,
 } from "@carebora/shared";
-import { paymentService, toPaymentSummary } from "../payment/payment.service";
+import { paymentService, toPaymentSummary, type PaymentSummary } from "../payment/payment.service";
 import { getEnv } from "../config/env";
 
 const VENDOR_ORDER_INCLUDE = {
@@ -36,10 +36,19 @@ const ADMIN_ORDER_INCLUDE = {
 const PHARMACY_FULFILMENT_INCLUDE = {
   ...VENDOR_ORDER_INCLUDE,
   order: { select: {
-    id: true, deliveryAddress: true, deliveryNotes: true, phoneNumber: true,
+    id: true, patientId: true, deliveryAddress: true, deliveryNotes: true, phoneNumber: true,
     patient: { select: { fullName: true, phone: true } },
   } },
 } as const;
+
+/** A team member may also be the buyer. Keep the account ID out of pharmacy responses. */
+function fulfilmentDetails<T extends { patientId: string }>(order: T, userId: string, payment?: PaymentSummary | null) {
+  const { patientId, ...details } = order;
+  return {
+    ...details, asClient: patientId === userId,
+    payment: payment ? { status: payment.status, paidAt: payment.paidAt } : null,
+  };
+}
 
 /** Present cached photo links rather than embedding uploads in every order refresh. */
 function presentVendorOrder<T extends { items: { listing: { drug: { id: string; imageUrl: string | null; updatedAt: Date } } }[] }>(order: T): T {
@@ -205,7 +214,7 @@ export const orderService = {
     }));
 
     void inAppNotifications.serviceRequested("a pharmacy order", order.id, "/admin?tab=orders");
-    for (const orgId of byOrg.keys()) void inAppNotifications.pharmacyOrderRequested(orgId, order.id);
+    for (const shipment of order.vendorOrders) void inAppNotifications.pharmacyOrderRequested(shipment);
     return { ...presentOrder(order), payment: toPaymentSummary(payment), redirect };
   },
 
@@ -302,17 +311,17 @@ export const orderService = {
 
   // ── Vendor-side fulfilment (one org's slice of an order) ──────────────────
 
-  async getForOrg(orgId: string, vendorOrderId: string) {
+  async getForOrg(orgId: string, vendorOrderId: string, userId: string) {
     const vendorOrder = await db.vendorOrder.findFirst({
       where: { id: vendorOrderId, orgId },
       include: PHARMACY_FULFILMENT_INCLUDE,
     });
     if (!vendorOrder) throw ApiError.notFound("Order not found");
     const payment = await paymentService.getForSubject("order", vendorOrder.orderId);
-    return { ...presentVendorOrder(vendorOrder), order: { ...vendorOrder.order, payment: payment ? { status: payment.status, paidAt: payment.paidAt } : null } };
+    return { ...presentVendorOrder(vendorOrder), order: fulfilmentDetails(vendorOrder.order, userId, payment) };
   },
 
-  async listForOrg(orgId: string, query: VendorOrdersQuery) {
+  async listForOrg(orgId: string, query: VendorOrdersQuery, userId: string) {
     const where = { orgId, ...(query.status ? { status: query.status } : {}) };
     const [vendorOrders, total] = await Promise.all([
       db.vendorOrder.findMany({
@@ -327,7 +336,7 @@ export const orderService = {
     const payments = await paymentService.getForSubjects("order", vendorOrders.map((vo) => vo.orderId));
     return { vendorOrders: vendorOrders.map((vo) => {
       const payment = payments.get(vo.orderId);
-      return { ...presentVendorOrder(vo), order: { ...vo.order, payment: payment ? { status: payment.status, paidAt: payment.paidAt } : null } };
+      return { ...presentVendorOrder(vo), order: fulfilmentDetails(vo.order, userId, payment) };
     }), total, limit: query.limit, offset: query.offset };
   },
 

@@ -61,25 +61,24 @@ async function assertMember(orgId: string, userId: string, roles?: Array<"owner"
 
 /**
  * Resolves which org an authenticated user is acting for. If `orgId` is given,
- * validates membership in exactly that org; otherwise falls back to the user's
- * first active membership (the common case: most vendor users belong to one org).
+ * validates membership in exactly that org. A shipment link can also identify
+ * the org. Only an unscoped request falls back to the first active membership.
  * Always returns the org's `type` too — callers that are type-specific (e.g. the
  * ambulance dispatch queue) must check it themselves; nothing here assumes a
  * membership implies the org does the kind of business the route expects.
  * Used by the web layer's `requireOrgMember` guard.
  */
-export async function resolveMembership(userId: string, orgId?: string) {
-  if (orgId) {
-    const member = await assertMember(orgId, userId);
-    const org = await db.organization.findUniqueOrThrow({ where: { id: orgId }, select: { type: true, status: true } });
-    return { orgId, role: member.role, orgType: org.type, orgStatus: org.status };
-  }
+export async function resolveMembership(userId: string, orgId?: string, vendorOrderId?: string) {
   const member = await db.orgMember.findFirst({
-    where: { userId, isActive: true },
+    where: {
+      userId, isActive: true, orgId,
+      ...(vendorOrderId && { organization: { vendorOrders: { some: { id: vendorOrderId } } } }),
+    },
     orderBy: { createdAt: "asc" },
     include: { organization: { select: { type: true, status: true } } },
   });
-  if (!member) throw ApiError.forbidden("You do not belong to any organization");
+  if (!member && vendorOrderId) throw ApiError.notFound("Order not found");
+  if (!member) throw ApiError.forbidden(orgId ? "You are not a member of this organization" : "You do not belong to any organization");
   return { orgId: member.orgId, role: member.role, orgType: member.organization.type, orgStatus: member.organization.status };
 }
 

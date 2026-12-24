@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { orderMessageService } from "@carebora/core";
-import { ordersQuerySchema, sendOrderMessageSchema } from "@carebora/shared";
+import { orderMessagesQuerySchema, sendOrderMessageSchema } from "@carebora/shared";
 import { requireAuth } from "@/server/auth";
 import { jsonOk, route } from "@/server/http";
 
@@ -10,7 +10,7 @@ type Context = { params: Promise<{ vendorOrderId: string }> };
 export const GET = route(async (req, { params }: Context) => {
   const auth = await requireAuth(req);
   const id = z.string().uuid().parse((await params).vendorOrderId);
-  const query = ordersQuerySchema.parse(Object.fromEntries(new URL(req.url).searchParams));
+  const query = orderMessagesQuerySchema.parse(Object.fromEntries(new URL(req.url).searchParams));
   return jsonOk(await orderMessageService.list(id, auth, query), 200, { "Cache-Control": "private, no-store" });
 });
 

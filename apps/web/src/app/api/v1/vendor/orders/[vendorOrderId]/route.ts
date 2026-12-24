@@ -6,8 +6,8 @@ import { orderService } from "@carebora/core";
 
 /** PATCH /api/v1/vendor/orders/:vendorOrderId — advance fulfilment status, or cancel. */
 export const PATCH = route(async (req, { params }: { params: Promise<{ vendorOrderId: string }> }) => {
-  const auth = await requireOrgMember(req, { roles: ["owner", "manager", "staff"], orgType: "pharmacy" });
-  const { vendorOrderId } = await params;
+  const vendorOrderId = z.string().uuid().parse((await params).vendorOrderId);
+  const auth = await requireOrgMember(req, { vendorOrderId, roles: ["owner", "manager", "staff"], orgType: "pharmacy" });
   const input = patchVendorOrderSchema.parse(await req.json());
   const vendorOrder = await orderService.patchVendorOrder(auth.orgId, vendorOrderId, input, auth.sub);
   return jsonOk(vendorOrder);
@@ -15,7 +15,7 @@ export const PATCH = route(async (req, { params }: { params: Promise<{ vendorOrd
 
 /** GET /api/v1/vendor/orders/:vendorOrderId — only this pharmacy's order. */
 export const GET = route(async (req, { params }: { params: Promise<{ vendorOrderId: string }> }) => {
-  const auth = await requireOrgMember(req, { orgType: "pharmacy" });
   const id = z.string().uuid().parse((await params).vendorOrderId);
-  return jsonOk(await orderService.getForOrg(auth.orgId, id));
+  const auth = await requireOrgMember(req, { vendorOrderId: id, orgType: "pharmacy" });
+  return jsonOk(await orderService.getForOrg(auth.orgId, id, auth.sub));
 });

@@ -1,5 +1,5 @@
 import { db } from "@carebora/db";
-import { ApiError, type OrdersQuery, type SendOrderMessageInput } from "@carebora/shared";
+import { ApiError, type OrderMessagesQuery, type SendOrderMessageInput } from "@carebora/shared";
 import type { AccessClaims } from "../auth/tokens";
 import { inAppNotifications } from "../notifications/inapp.service";
 
@@ -34,11 +34,19 @@ async function conversation(id: string, auth: AccessClaims) {
 }
 
 export const orderMessageService = {
-  async list(vendorOrderId: string, auth: AccessClaims, { limit, offset }: OrdersQuery) {
+  async list(vendorOrderId: string, auth: AccessClaims, { limit, offset, before }: OrderMessagesQuery) {
     const { orderId, patientId, clientName, pharmacyName, asClient, canSend } = await conversation(vendorOrderId, auth);
+    if (before) {
+      const anchor = await db.vendorOrderMessage.findFirst({
+        where: { id: before, vendorOrderId }, select: { id: true },
+      });
+      if (!anchor) throw ApiError.badRequest("Invalid message cursor");
+    }
     const rows = await db.vendorOrderMessage.findMany({
       where: { vendorOrderId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: offset, take: limit + 1,
+      // Older app versions still send an offset. A cursor keeps history stable as replies arrive.
+      ...(before ? { cursor: { id: before }, skip: 1 } : { skip: offset }),
+      take: limit + 1,
     });
     return {
       orderId, clientName, pharmacyName, asClient, canSend, hasOlder: rows.length > limit,

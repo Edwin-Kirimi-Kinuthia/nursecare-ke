@@ -61,7 +61,7 @@ export default function VendorDashboard() {
           {tab === "branches" && <Branches branches={o.branches} onChanged={org.reload} />}
           {tab === "team" && <Team members={o.members} onChanged={org.reload} />}
           {tab === "catalogue" && <Catalogue />}
-          {tab === "orders" && <Orders />}
+          {tab === "orders" && <Orders key={user.id} />}
           {tab === "dispatch" && <Dispatch />}
           {tab === "fleet" && <Fleet />}
           {tab === "labtests" && <LabTests />}
@@ -272,7 +272,7 @@ function Orders() {
         <Meta>{dayTime(vo.createdAt)}</Meta>
       </Pressable>
       {vo.order && <OrderClientDetails order={vo.order} />}
-      <OrderMessageButton vendorOrderId={vo.id} />
+      <OrderMessageButton vendorOrderId={vo.id} asClient={vo.order?.asClient} />
       <Text>{vo.items.length} medicine(s) · {vo.items.reduce((total,item) => total+item.qty,0)} units · {kes(vo.subtotalKes)}</Text>
       <Meta>{vo.order?.deliveryAddress}</Meta><OrderItems items={vo.items} />
       <Button title="View order and update delivery" variant="ghost" onPress={() => router.push({ pathname: "/vendor/orders/[id]", params: { id: vo.id } } as never)} />
