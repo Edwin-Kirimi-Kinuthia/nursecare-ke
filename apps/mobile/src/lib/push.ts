@@ -36,7 +36,7 @@ export function routeForLink(link: unknown): string | null {
   if (path === "/vendor" || path.startsWith("/vendor/")) return "/vendor";
   if (path === "/contact" || path.startsWith("/contact/")) return "/support";
   if (path === "/home-visits" || /^\/home-visits\/[0-9a-f-]{36}$/i.test(path)) return path;
-  if (path === "/orders" || /^\/orders\/[0-9a-f-]{36}$/i.test(path)) return path;
+  if (path === "/orders" || /^\/orders\/(?:messages\/)?[0-9a-f-]{36}$/i.test(path)) return path;
   if (["/records", "/labs"].includes(path)) return path;
   return null;
 }

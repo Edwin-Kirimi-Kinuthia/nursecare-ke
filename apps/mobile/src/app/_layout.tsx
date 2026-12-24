@@ -112,6 +112,7 @@ function Gate() {
         <Stack.Screen name="records/index" options={{ title: "" }} />
         <Stack.Screen name="orders/index" options={{ title: "" }} />
         <Stack.Screen name="orders/[id]" options={{ title: "Order" }} />
+        <Stack.Screen name="orders/messages/[vendorOrderId]" options={{ title: "Order messages" }} />
 
         {/* Signed-in only. Signing out while on one of these sends you back to the tabs. */}
         <Stack.Protected guard={isAuthed}>

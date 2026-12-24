@@ -9,6 +9,7 @@ import { Text } from "@/ui/Text";
 import { Button } from "@/ui/Button";
 import { Banner, Loading } from "@/ui/parts";
 import { OrderItems } from "@/features/OrderItems";
+import { OrderClientDetails, OrderMessageButton } from "@/features/OrderClientDetails";
 import { OrderProgress } from "@/features/OrderProgress";
 import { OrderStatusActions } from "@/features/OrderStatusActions";
 export default function VendorOrderScreen() {
@@ -22,7 +23,9 @@ export default function VendorOrderScreen() {
     {list.error && <Banner tone="danger">{list.error}</Banner>}<Button title="Refresh order" variant="secondary" onPress={() => void reload()} />
     {list.loading && !order ? <Loading /> : order && <Card>
       <Text variant="heading">Order #{order.orderId.slice(0,8).toUpperCase()}</Text><Text tone="muted">{order.organization.name} · Vendor reference #{order.id.slice(0,8).toUpperCase()}</Text><Text tone="muted">{dayTime(order.createdAt)}</Text>
-      <Text variant="subheading">Delivery details</Text><Text>{order.order?.patient.fullName}</Text><Text>{order.order?.deliveryAddress}</Text><Text>Contact: {order.order?.phoneNumber}</Text>{order.order?.deliveryNotes ? <Text>Notes: {order.order.deliveryNotes}</Text> : null}
+      {order.order && <OrderClientDetails order={order.order} />}
+      <OrderMessageButton vendorOrderId={order.id} />
+      <Text variant="subheading">Delivery details</Text><Text>{order.order?.deliveryAddress}</Text>{order.order?.deliveryNotes ? <Text>Notes: {order.order.deliveryNotes}</Text> : null}
       <OrderItems items={order.items} /><Text>Total: {kes(order.subtotalKes)}</Text><Text>Payment: {order.order?.payment?.status.replaceAll("_"," ") ?? "unpaid"}</Text>
       <OrderProgress order={order} /><Text variant="subheading">Update delivery</Text><OrderStatusActions key={order.status} order={order} dropdown onUpdated={reload} />
     </Card>}

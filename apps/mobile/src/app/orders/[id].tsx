@@ -1,5 +1,6 @@
 import { useAuth } from "@/lib/auth";
 import { OrderStatusActions } from "@/features/OrderStatusActions";
+import { OrderClientDetails, OrderMessageButton } from "@/features/OrderClientDetails";
 import { ServiceReviewForm } from "@/features/ServiceReviewForm";
 import { useEffect } from "react";
 import { OrderProgress } from "@/features/OrderProgress";
@@ -29,6 +30,7 @@ export default function OrderScreen() {
         <Text style={{ fontFamily: "Inter_800ExtraBold", fontSize: 24 }}>Order {o.id.slice(0, 8).toUpperCase()}</Text>
         <Text tone="muted">{dayTime(o.createdAt)}</Text>
       </View>
+      {user?.role === "admin" && <OrderClientDetails order={o} />}
       {o.vendorOrders.map((v) => (
         <Card key={v.id}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -36,6 +38,7 @@ export default function OrderScreen() {
             <Badge label={orderLabel(v.status)} tone={orderTone(v.status)} />
           </View>
           {v.status === "delivered" && o.patient.id === user?.id && <ServiceReviewForm serviceType="vendor_order" subjectId={v.id} label={v.organization.name} />}
+          <OrderMessageButton vendorOrderId={v.id} asClient={o.patient.id === user?.id} />
           <OrderProgress order={v} />
           {user?.role === "admin" && <OrderStatusActions key={v.status} order={v} admin dropdown onUpdated={res.reload} />}
           {v.items.map((i) => (
@@ -53,6 +56,7 @@ export default function OrderScreen() {
       <Card>
         <Text variant="label" tone="muted">DELIVERY</Text>
         <Text>{o.deliveryAddress}</Text>
+        {user?.role === "admin" && o.deliveryNotes && <Text>Delivery notes: {o.deliveryNotes}</Text>}
         <Text variant="label" tone="muted" style={{ marginTop: 6 }}>TOTAL</Text>
         <Text style={{ color: "#0F766E", fontFamily: "Inter_800ExtraBold", fontSize: 22 }}>{kes(o.totalKes)}</Text>
         {o.payment && <Text variant="caption" tone="muted">Payment: {o.payment.status}{o.payment.receiptNumber ? ` · M-Pesa ${o.payment.receiptNumber}` : ""}</Text>}

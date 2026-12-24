@@ -1,6 +1,7 @@
 import { useDashboardTab } from "@/features/useDashboardTab";
-import { OrderPagination } from "@/features/OrderPagination";
+import { OrderPagination, OrderStatusFilter, type OrderFilter } from "@/features/OrderPagination";
 import { OrderItems } from "@/features/OrderItems";
+import { OrderClientDetails, OrderMessageButton } from "@/features/OrderClientDetails";
 import { orderStatusLabel } from "@carebora/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Pressable, View } from "react-native";
@@ -252,19 +253,30 @@ function ListingSheet({ listing, onClose, onSaved }: { listing?: Listing; onClos
 
 function Orders() {
   const [page,setPage]=useState(0);
-  const list = useAsync(() => api.listVendorOrders({ limit: 50, offset: page*50 }), [page]);
+  const [status, setStatus] = useState<OrderFilter>("");
+  const list = useAsync(() => api.listVendorOrders({ limit: 50, offset: page*50, ...(status && { status }) }), [page, status]);
   const reloadOrders = list.reload;
   useEffect(() => { const timer = setInterval(() => void reloadOrders(), 15_000); return () => clearInterval(timer); }, [reloadOrders]);
   if (list.error && !list.data) return <><Banner tone="danger">{list.error}</Banner><Button title="Retry orders" onPress={() => void list.reload()} /></>;
   if (list.loading && !list.data) return <Loading />;
-  if (!list.data?.vendorOrders.length) return <><Button title="Refresh orders" variant="secondary" onPress={() => void list.reload()} loading={list.refreshing} /><Empty icon="cube-outline" title="No orders yet" /></>;
-  return <>{list.error && <Banner tone="danger">Could not refresh orders. Showing the last loaded orders.</Banner>}<OrderPagination page={page} total={list.data?.total ?? 0} onChange={setPage} /><Button title="Refresh orders" size="sm" variant="secondary" onPress={() => void list.reload()} loading={list.refreshing} />
-    {list.data.vendorOrders.map(vo => <Pressable key={vo.id} accessibilityRole="button" accessibilityLabel={`Open order ${vo.orderId.slice(0,8).toUpperCase()} details`} onPress={() => router.push({ pathname: "/vendor/orders/[id]", params: { id: vo.id } } as never)}>
-      <Card style={{ borderRadius: 16 }}><View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Text style={{ fontFamily: "Inter_700Bold", color: "#0F766E" }}>Order #{vo.orderId.slice(0,8).toUpperCase()} ↗</Text><Badge label={orderStatusLabel(vo.status)} tone={vo.status === "delivered" ? "ok" : "info"} /></View>
+  return <>
+    {list.error && <Banner tone="danger">Could not refresh orders. Showing the last loaded orders.</Banner>}
+    <OrderStatusFilter value={status} onChange={value => { setStatus(value); setPage(0); }} />
+    <OrderPagination page={page} total={list.data?.total ?? 0} onChange={setPage} />
+    <Button title="Refresh orders" size="sm" variant="secondary" onPress={() => void list.reload()} loading={list.refreshing} />
+    {!list.data?.vendorOrders.length && <Empty icon="cube-outline" title={status ? "No orders with this status" : "No orders yet"} />}
+    {list.data?.vendorOrders.map(vo => <Card key={vo.id}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open order ${vo.orderId.slice(0,8).toUpperCase()} details`} onPress={() => router.push({ pathname: "/vendor/orders/[id]", params: { id: vo.id } } as never)}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Text style={{ fontFamily: "Inter_700Bold", color: "#0F766E" }}>Order #{vo.orderId.slice(0,8).toUpperCase()} ↗</Text><Badge label={orderStatusLabel(vo.status)} tone={vo.status === "delivered" ? "ok" : "info"} /></View>
         <Meta>{vo.organization.name} · Vendor reference #{vo.id.slice(0,8).toUpperCase()}</Meta>
-        <Meta>{vo.order?.patient.fullName} · {dayTime(vo.createdAt)}</Meta><Text>{vo.items.length} medicine(s) · {vo.items.reduce((total,item) => total+item.qty,0)} units · {kes(vo.subtotalKes)}</Text><Meta>{vo.order?.deliveryAddress}</Meta><OrderItems items={vo.items} /><Text variant="caption" tone="muted">View order and update delivery</Text>
-      </Card>
-    </Pressable>)}
+        <Meta>{dayTime(vo.createdAt)}</Meta>
+      </Pressable>
+      {vo.order && <OrderClientDetails order={vo.order} />}
+      <OrderMessageButton vendorOrderId={vo.id} />
+      <Text>{vo.items.length} medicine(s) · {vo.items.reduce((total,item) => total+item.qty,0)} units · {kes(vo.subtotalKes)}</Text>
+      <Meta>{vo.order?.deliveryAddress}</Meta><OrderItems items={vo.items} />
+      <Button title="View order and update delivery" variant="ghost" onPress={() => router.push({ pathname: "/vendor/orders/[id]", params: { id: vo.id } } as never)} />
+    </Card>)}
   </>;
 }
 
